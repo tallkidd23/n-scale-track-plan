@@ -1,0 +1,32 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Track Plan 5 - parts map</title><style>
+body{font-family:sans-serif;margin:0;background:#f4efe3}h1{font-size:18px;padding:10px}
+#b{display:flex;flex-wrap:wrap;gap:6px;padding:0 10px}button{padding:6px 10px;border:1px solid #999;background:#fff;cursor:pointer;font-size:14px}button.on{background:#ffe9a8}
+svg{width:100%;max-width:1000px;background:#dfe8d0;display:block;margin:10px auto}
+.p{fill:none;stroke-width:1.2;stroke-linecap:round;opacity:.45;cursor:pointer;transition:.2s}.p.joiner{fill:#e91e63}
+.hl .p{opacity:.12}.hl .p.act{opacity:1;stroke-width:2.4}.p:hover{opacity:1}
+#t{padding:10px;font-size:16px;min-height:24px}</style></head><body>
+<h1>Track Plan 5 - Double-Track Oval: parts map (HO sizes; x0.54 for N)</h1><div id="b"></div>
+<svg viewBox="-2 -2 76 52" id="s"><rect x="0" y="0" width="72" height="48" fill="none" stroke="#654" stroke-width=".5"/></svg>
+<div id="t">Tap a part type or a piece. Layout positions are approximate.</div>
+<script>
+const NS='http://www.w3.org/2000/svg',s=document.getElementById('s'),t=document.getElementById('t'),B=document.getElementById('b');
+const types=[['straight9','9" straight','6','#2a7ab5'],['straight6','6" straight','1','#16a085'],['curve','18" full curve','25','#555'],['halfcurve','Half curve','1','#d35400'],['terminal','Terminal (power) section','3','#c0392b'],['turnL','No.4 left turnout','3','#8e44ad'],['turnR','No.4 right turnout','3','#e67e22'],['bumper','Bumper','1-2','#000'],['joiner','Plastic insulated joiners','12','#e91e63']];
+const col={};types.forEach(x=>col[x[0]]=x[3]);
+function add(tag,type,label,attrs){const e=document.createElementNS(NS,tag);e.setAttribute('class','p '+type);e.dataset.t=type;e.dataset.l=label;e.style.stroke=col[type];for(const k in attrs)e.setAttribute(k,attrs[k]);s.appendChild(e);}
+const P=(cx,cy,R,a)=>[cx+R*Math.cos(a*Math.PI/180),cy-R*Math.sin(a*Math.PI/180)];
+[[18,'inner'],[21,'outer']].forEach(([R,n])=>[[50,90],[22,270]].forEach(([cx,st])=>{for(let k=0;k<6;k++){const a0=st-30*k,a1=a0-30,p=P(cx,24,R,a0),q=P(cx,24,R,a1);add('path','curve','18" radius curve ('+n+' loop)',{d:`M${p[0]},${p[1]} A${R},${R} 0 0 1 ${q[0]},${q[1]}`});}}));
+[[6,'inner'],[3,'outer'],[42,'inner'],[45,'outer']].forEach(([y,n])=>{for(let x=22;x<50;x+=9){const e=Math.min(x+9,50);add('path','straight9','9" straight ('+n+' loop)',{d:`M${x},${y} L${e},${y}`});}});
+const L=(type,label,d)=>add('path',type,label,{d});
+L('turnL','No.4 left-hand turnout (top crossover)','M30,6 L38,3');L('turnL','No.4 left-hand turnout (top crossover)','M36,3 L44,6');
+L('turnR','No.4 right-hand turnout (bottom crossover)','M30,42 L38,45');L('turnR','No.4 right-hand turnout (bottom crossover)','M36,45 L44,42');
+L('turnR','No.4 right-hand turnout (spur junction)','M52,42 L58,38');L('turnL','No.4 left-hand turnout (top-left siding)','M14,6 L20,3');
+L('straight6','6" straight (spur)','M8,14 L20,22');L('straight9','9" straight (switchback spur)','M20,22 L32,31');
+L('halfcurve','Half section 18" radius (spur reverse curve)','M32,31 Q38,36 44,40');
+L('terminal','Straight terminal (power feed, outer loop)','M12,3 L18,3');L('terminal','Straight terminal (power feed, inner loop)','M12,6 L18,6');
+L('bumper','Bumper (end of spur)','M6,12 L8,14');
+[[30,6],[44,6],[30,42],[44,42],[38,3],[38,45]].forEach(([x,y])=>add('circle','joiner','Plastic insulated joiner',{cx:x,cy:y,r:1}));
+types.forEach(([k,n,q,c])=>{const b=document.createElement('button');b.dataset.t=k;b.style.borderLeft='12px solid '+c;b.innerHTML=n+' <b>x'+q+'</b>';b.onclick=()=>sel(k);B.appendChild(b);});
+const a=document.createElement('button');a.dataset.t='all';a.textContent='Show all';a.onclick=()=>sel('all');B.appendChild(a);
+function sel(k){document.querySelectorAll('.p').forEach(e=>e.classList.toggle('act',k=='all'||e.dataset.t==k));s.classList.toggle('hl',k!='all');document.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.t==k));t.textContent=k=='all'?'All parts':document.querySelectorAll('.p.'+k).length+' pieces of this type drawn';}
+s.addEventListener('click',ev=>{const e=ev.target;if(e.dataset&&e.dataset.l){sel(e.dataset.t);t.textContent=e.dataset.l;}});
+</script></body></html>
