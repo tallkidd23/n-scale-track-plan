@@ -1,0 +1,111 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>N Scale Layout Builder</title>
+<style>
+*{box-sizing:border-box}body{font-family:system-ui,sans-serif;margin:0;background:#f4efe3;color:#222}
+header{padding:8px 12px;background:#2b3a42;color:#fff}header h1{font-size:17px;margin:0}header a{color:#ffd27a;font-size:13px}
+#wrap{display:flex;flex-wrap:wrap;gap:10px;padding:10px}
+#side{flex:1 1 260px;max-width:360px}#main{flex:3 1 480px;min-width:0}
+fieldset{border:1px solid #bbb;margin:0 0 8px;padding:6px 8px;background:#fff;border-radius:6px}legend{font-weight:bold;font-size:13px}
+button,select,input{font-size:14px;padding:5px 8px;margin:2px;border:1px solid #888;border-radius:5px;background:#fff}
+button{cursor:pointer}button:active{background:#ffe9a8}button.part{display:block;width:100%;text-align:left}
+input[type=number]{width:70px}
+svg{width:100%;background:#dfe8d0;border:2px solid #654;touch-action:none;user-select:none}
+.tools button{padding:6px 9px}#msg{font-size:13px;padding:4px 2px;min-height:20px}
+table{border-collapse:collapse;width:100%;font-size:13px}td,th{border-bottom:1px solid #ddd;padding:2px 4px;text-align:left}
+.note{font-size:12px;color:#555}
+</style></head><body>
+<header><h1>N Scale Layout Builder</h1><a href="index.html">&larr; Track Plan 5 parts map</a></header>
+<div id="wrap">
+<div id="side">
+<fieldset><legend>Board</legend>
+W <input type="number" id="bw" value="36" min="6" max="200">" &nbsp; H <input type="number" id="bh" value="24" min="6" max="200">"
+<button id="setb">Set</button></fieldset>
+<fieldset><legend>Track system</legend><select id="brand"></select>
+<label><input type="checkbox" id="mirror"> Curves turn left</label></fieldset>
+<fieldset><legend>Pieces (tap to add)</legend><div id="pal"></div>
+<div>Custom flex straight <input type="number" id="fl" value="7" step="0.25" min="0.5">" <button id="addfl">Add</button></div>
+<div>Custom curve R <input type="number" id="cr" value="12" step="0.25" min="5">" &nbsp;<input type="number" id="ca" value="30" min="1" max="180">&deg; <button id="addcc">Add</button></div>
+</fieldset>
+<p class="note">Turnout lengths and diverging angles are approximate. Check the maker's drawing before buying.</p>
+</div>
+<div id="main">
+<div class="tools">
+<button id="rotl">&#8630; 15&deg;</button><button id="rotr">&#8631; 15&deg;</button><button id="flip">Flip</button><button id="nxt">Next open end</button><button id="del">Delete</button><button id="undo">Undo</button><button id="clr">Clear</button><button id="exp">Export</button><button id="imp">Import</button>
+</div>
+<div id="msg">Tap a piece to add it. With a piece selected, new pieces attach to its green open end. Drag to move; ends snap together.</div>
+<svg id="svg"></svg>
+<fieldset><legend>Parts list</legend><div id="bom"></div></fieldset>
+</div></div>
+<script>
+const D2R=Math.PI/180;
+const S=(id,name,len)=>({id,name,kind:'s',len});
+const C=(id,r,a)=>({id,name:r+'" radius '+a+'\u00b0 curve',kind:'c',r,a});
+const T=(id,name,len,a,side)=>({id,name,kind:'t',len,a,side});
+const BRANDS={
+'Atlas N Code 80':[S('a1','10" straight',10),S('a2','5" straight',5),S('a3','5/8" straight',0.625),
+ {id:'ab',name:'Bumper end (1")',kind:'b',len:1},
+ C('a4',9.75,30),C('a5',9.75,15),C('a6',11,30),C('a7',11,15),C('a8',19,30),
+ T('a9','#4 turnout left',5,14.25,-1),T('a10','#4 turnout right',5,14.25,1),
+ T('a11','#6 turnout left',7.5,9.53,-1),T('a12','#6 turnout right',7.5,9.53,1)],
+'Kato Unitrack N':[S('k1','248mm (9 3/4") straight',9.76),S('k2','124mm (4 7/8") straight',4.88),S('k3','62mm (2 7/16") straight',2.44),
+ {id:'kb',name:'62mm bumper track',kind:'b',len:2.44},
+ C('k4',9.8,45),C('k5',9.8,15),C('k6',11.1,45),C('k7',11.1,15),C('k8',12.4,45),C('k9',13.7,45),
+ T('k10','#6 turnout left',9.76,9.53,-1),T('k11','#6 turnout right',9.76,9.53,1)]};
+let W=36,H=24,pieces=[],sel=null,ci=0,hist=[],nid=1,drag=null;
+const svg=document.getElementById('svg'),msg=document.getElementById('msg');
+function geom(p){const d=p.def,s=(d.side||1)*(p.flip?-1:1),c=[{x:0,y:0,h:180}];let path;
+ if(d.kind==='s'||d.kind==='b'){c.push({x:d.len,y:0,h:0});path=`M0,0L${d.len},0`;if(d.kind==='b')path+=`M${d.len},-0.3L${d.len},0.3`;}
+ else if(d.kind==='c'){const a=d.a*D2R,ex=d.r*Math.sin(a),ey=s*d.r*(1-Math.cos(a));c.push({x:ex,y:ey,h:s*d.a});path=`M0,0A${d.r},${d.r} 0 0 ${s>0?1:0} ${ex},${ey}`;}
+ else{const a=d.a*D2R,R=d.len/Math.sin(a),ey=s*R*(1-Math.cos(a));c.push({x:d.len,y:0,h:0});c.push({x:d.len,y:ey,h:s*d.a});path=`M0,0L${d.len},0M0,0A${R},${R} 0 0 ${s>0?1:0} ${d.len},${ey}`;}
+ return{c,path};}
+function wc(p){const t=p.rot*D2R,co=Math.cos(t),si=Math.sin(t);return geom(p).c.map(k=>({x:p.x+k.x*co-k.y*si,y:p.y+k.x*si+k.y*co,h:((k.h+p.rot)%360+360)%360}));}
+function isFree(p,k){for(const q of pieces){if(q===p)continue;for(const b of wc(q))if(Math.hypot(b.x-k.x,b.y-k.y)<0.12)return false;}return true;}
+function freeEnds(p){return wc(p).map((k,i)=>({k,i})).filter(o=>isFree(p,o.k));}
+function save(){hist.push(JSON.stringify(pieces));if(hist.length>60)hist.shift();persist();}
+function persist(){try{localStorage.setItem('nlayout',JSON.stringify({W,H,pieces,nid}));}catch(e){}}
+function add(def,flip){let p={id:nid++,def,flip:!!flip,x:3+(pieces.length%5)*2,y:3,rot:0};
+ const s=pieces.find(q=>q.id===sel);
+ if(s){const fe=freeEnds(s);if(fe.length){const o=fe[ci%fe.length].k;p.x=o.x;p.y=o.y;p.rot=o.h;}}
+ else if(pieces.length){p.x=W/2;p.y=H/2;}
+ save();pieces.push(p);sel=p.id;ci=0;const fe=freeEnds(p).filter(o=>o.i>0);if(!fe.length)ci=0;render();}
+function snap(p){let best=null;const mine=wc(p);for(const q of pieces){if(q===p)continue;for(const b of wc(q))for(let i=0;i<mine.length;i++){const a=mine[i],d=Math.hypot(a.x-b.x,a.y-b.y);if(d<0.8&&(!best||d<best.d))best={d,i,b};}}
+ if(best){const a=mine[best.i];p.rot=((p.rot+best.b.h+180-a.h)%360+360)%360;const a2=wc(p)[best.i];p.x+=best.b.x-a2.x;p.y+=best.b.y-a2.y;}}
+function pt(e){const m=svg.createSVGPoint();m.x=e.clientX;m.y=e.clientY;return m.matrixTransform(svg.getScreenCTM().inverse());}
+function render(){svg.setAttribute('viewBox',`-1 -1 ${W+2} ${H+2}`);let h=`<rect x="0" y="0" width="${W}" height="${H}" fill="#e8efd9" stroke="#654" stroke-width=".15"/>`;
+ for(let i=1;i<W;i++)h+=`<line x1="${i}" y1="0" x2="${i}" y2="${H}" stroke="#9aa88a" stroke-width="${i%6?.03:.08}" opacity=".6"/>`;
+ for(let j=1;j<H;j++)h+=`<line x1="0" y1="${j}" x2="${W}" y2="${j}" stroke="#9aa88a" stroke-width="${j%6?.03:.08}" opacity=".6"/>`;
+ for(const p of pieces){const g=geom(p),on=p.id===sel;
+  h+=`<g data-id="${p.id}" transform="translate(${p.x},${p.y}) rotate(${p.rot})" style="cursor:move">`+
+  (on?`<path d="${g.path}" fill="none" stroke="#ff9800" stroke-width=".7" stroke-linecap="round" opacity=".6"/>`:'')+
+  `<path d="${g.path}" fill="none" stroke="#c2b280" stroke-width=".38"/><path d="${g.path}" fill="none" stroke="#333" stroke-width=".12"/></g>`;}
+ const s=pieces.find(q=>q.id===sel);
+ if(s){const fe=freeEnds(s);fe.forEach((o,n)=>{h+=`<circle cx="${o.k.x}" cy="${o.k.y}" r="${n===ci%fe.length?.5:.3}" fill="${n===ci%fe.length?'#1db954':'#e53935'}" opacity=".85" pointer-events="none"/>`;});}
+ svg.innerHTML=h;
+ svg.querySelectorAll('g[data-id]').forEach(g=>g.addEventListener('pointerdown',e=>{const id=+g.dataset.id,p=pieces.find(q=>q.id===id),m=pt(e);if(sel!==id){sel=id;ci=0;}drag={p,dx:m.x-p.x,dy:m.y-p.y,moved:false};e.stopPropagation();svg.setPointerCapture(e.pointerId);render();}));
+ bom();}
+svg.addEventListener('pointermove',e=>{if(!drag)return;const m=pt(e);if(!drag.moved){save();drag.moved=true;}drag.p.x=m.x-drag.dx;drag.p.y=m.y-drag.dy;render();});
+svg.addEventListener('pointerup',()=>{if(drag&&drag.moved){snap(drag.p);persist();}drag=null;render();});
+svg.addEventListener('pointerdown',e=>{if(e.target===svg||e.target.tagName==='rect'||e.target.tagName==='line'){sel=null;render();}});
+function bom(){const m={};let len=0;for(const p of pieces){m[p.def.name]=(m[p.def.name]||0)+1;const d=p.def;len+=d.kind==='c'?d.r*d.a*D2R:d.len;}
+ let h='<table><tr><th>Piece</th><th>Qty</th></tr>';Object.keys(m).sort().forEach(k=>h+=`<tr><td>${k}</td><td>${m[k]}</td></tr>`);
+ h+=`</table><p class="note">${pieces.length} pieces, about ${len.toFixed(1)}" of track</p>`;document.getElementById('bom').innerHTML=h;}
+function pal(){const b=document.getElementById('brand').value,box=document.getElementById('pal');box.innerHTML='';
+ BRANDS[b].forEach(d=>{const el=document.createElement('button');el.className='part';el.textContent=d.name;el.onclick=()=>add(d,d.kind==='c'?document.getElementById('mirror').checked:false);box.appendChild(el);});}
+const bs=document.getElementById('brand');Object.keys(BRANDS).forEach(k=>bs.add(new Option(k,k)));bs.onchange=pal;pal();
+const cur=()=>pieces.find(q=>q.id===sel);
+document.getElementById('setb').onclick=()=>{save();W=+document.getElementById('bw').value||36;H=+document.getElementById('bh').value||24;render();persist();};
+document.getElementById('addfl').onclick=()=>{const l=+document.getElementById('fl').value;add({id:'fx',name:`Flex straight ${l}"`,kind:'s',len:l},false);};
+document.getElementById('addcc').onclick=()=>{const r=+document.getElementById('cr').value,a=+document.getElementById('ca').value;add({id:'cx',name:`Flex curve R${r}" ${a}\u00b0`,kind:'c',r,a},document.getElementById('mirror').checked);};
+function rot(d){const p=cur();if(!p)return;save();p.rot=((p.rot+d)%360+360)%360;render();persist();}
+document.getElementById('rotl').onclick=()=>rot(-15);document.getElementById('rotr').onclick=()=>rot(15);
+document.getElementById('flip').onclick=()=>{const p=cur();if(!p)return;save();p.flip=!p.flip;render();persist();};
+document.getElementById('nxt').onclick=()=>{ci++;render();};
+function del(){const p=cur();if(!p)return;save();pieces=pieces.filter(q=>q!==p);sel=null;render();}
+document.getElementById('del').onclick=del;
+document.getElementById('undo').onclick=()=>{if(hist.length){pieces=JSON.parse(hist.pop());sel=null;render();persist();}};
+document.getElementById('clr').onclick=()=>{if(pieces.length&&confirm('Clear the whole layout?')){save();pieces=[];sel=null;render();}};
+document.getElementById('exp').onclick=()=>{const s=JSON.stringify({W,H,pieces,nid});prompt('Copy this to save your layout:',s);};
+document.getElementById('imp').onclick=()=>{const s=prompt('Paste a saved layout:');if(!s)return;try{const o=JSON.parse(s);save();W=o.W;H=o.H;pieces=o.pieces;nid=o.nid||100;sel=null;render();persist();}catch(e){alert('Could not read that layout.');}};
+document.addEventListener('keydown',e=>{if(e.target.tagName==='INPUT')return;if(e.key==='Delete'||e.key==='Backspace')del();if(e.key==='r'||e.key==='R')rot(15);});
+try{const o=JSON.parse(localStorage.getItem('nlayout')||'null');if(o){W=o.W;H=o.H;pieces=o.pieces;nid=o.nid;document.getElementById('bw').value=W;document.getElementById('bh').value=H;}}catch(e){}
+render();
+</script></body></html>
